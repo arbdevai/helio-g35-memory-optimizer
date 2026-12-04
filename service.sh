@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # ==============================================================================
-# Helio G35 Memory & Multitask Optimizer - Production Engine v3.2 (Dynamic)
-# Target Device: Xiaomi Redmi 9C (blossom / angelica) | RisingOS Android 14
+# Helio G35 Memory & Multitask Optimizer - Production Engine v3.3 (Dynamic)
+# Target Device: Xiaomi Redmi 9C (blossom / angelica) | LineageOS 21 (Android 14)
 # Target SoC: MediaTek Helio G35 (MT6765G) | 8x Cortex-A53 | 4GB LPDDR4x
 # Architecture: Solusi A+ - Forensic Field-Hardened Dynamic Engine
 # ==============================================================================
@@ -17,6 +17,7 @@ esac
 LOGFILE="$MODDIR/optimizer.log"
 PIDFILE="/data/local/tmp/helio_g35_optimizer.pid"
 GAMELIST="$MODDIR/game_list.txt"
+CLEAN_GAMELIST="/data/local/tmp/helio_game_list.clean"
 MAX_LOG_SIZE=30720 # 30 KB
 
 # --- 1. Launcher Mode: Detach via setsid & Exit Non-Blocking ---
@@ -65,14 +66,20 @@ rotate_log() {
   fi
 }
 
-# Wait until Android boot completes
+# Wait until Android boot completes (max ~6 menit, lalu lanjut dengan peringatan)
+BOOT_WAIT=0
 until [ "$(getprop sys.boot_completed)" = "1" ]; do
+  BOOT_WAIT=$((BOOT_WAIT + 1))
+  if [ "$BOOT_WAIT" -ge 120 ]; then
+    log_msg "[WARN] sys.boot_completed tidak tercapai setelah ~6 menit, lanjut tanpa menunggu."
+    break
+  fi
   sleep 3
 done
 
 # Allow post-boot init scripts to settle
 sleep 5
-log_msg "Boot verified (Daemon PID=$DAEMON_PID). Initializing v3.2 Dynamic Engine..."
+log_msg "Boot verified (Daemon PID=$DAEMON_PID). Initializing v3.3 Dynamic Engine..."
 
 # --- 3. Resolve RisingOS RAMBoost Conflict & Tune Cgroups/VM ---
 apply_vm_and_cgroup_tuning() {
@@ -80,15 +87,20 @@ apply_vm_and_cgroup_tuning() {
     resetprop -n persist.sys.ramboost_enabled false 2>/dev/null || setprop persist.sys.ramboost_enabled false 2>/dev/null
   fi
 
-  [ -f /proc/sys/vm/swappiness ] && echo 160 > /proc/sys/vm/swappiness 2>/dev/null
+  [ -f /proc/sys/vm/swappiness ] && echo 100 > /proc/sys/vm/swappiness 2>/dev/null
   [ -f /proc/sys/vm/vfs_cache_pressure ] && echo 100 > /proc/sys/vm/vfs_cache_pressure 2>/dev/null
   [ -f /proc/sys/vm/watermark_scale_factor ] && echo 20 > /proc/sys/vm/watermark_scale_factor 2>/dev/null
   [ -f /proc/sys/vm/dirty_background_ratio ] && echo 5 > /proc/sys/vm/dirty_background_ratio 2>/dev/null
   [ -f /proc/sys/vm/dirty_ratio ] && echo 15 > /proc/sys/vm/dirty_ratio 2>/dev/null
   [ -f /proc/sys/vm/page-cluster ] && echo 0 > /proc/sys/vm/page-cluster 2>/dev/null
 
-  [ -f /dev/memcg/apps/memory.swappiness ] && echo 160 > /dev/memcg/apps/memory.swappiness 2>/dev/null
+  [ -f /dev/memcg/apps/memory.swappiness ] && echo 100 > /dev/memcg/apps/memory.swappiness 2>/dev/null
   [ -f /dev/memcg/system/memory.swappiness ] && echo 100 > /dev/memcg/system/memory.swappiness 2>/dev/null
+
+  # Verifikasi baca-balik (D2): kernel 4.19 menolak swappiness > 100; tulis gagal diam-diam
+  local _sw
+  _sw="$(cat /proc/sys/vm/swappiness 2>/dev/null)"
+  [ "$_sw" != "100" ] && log_msg "[WARN] swappiness baca-balik=${_sw} (target 100)"
 }
 
 # --- 4. eMMC 5.1 Storage I/O Optimization ---
@@ -118,14 +130,9 @@ apply_cpu_and_bus_tuning() {
     echo "4 1" > "$ppm_path" 2>/dev/null # THERMAL on
   fi
 
-  # Governor schedutil rate limit latency optimization
-  for policy in /sys/devices/system/cpu/cpufreq/policy*; do
-    [ -d "$policy" ] || continue
-    if [ -d "$policy/schedutil" ]; then
-      echo 500 > "$policy/schedutil/up_rate_limit_us" 2>/dev/null
-      echo 20000 > "$policy/schedutil/down_rate_limit_us" 2>/dev/null
-    fi
-  done
+  # Governor schedutil rate limit (path GLOBAL; schedutil/ per-policy tidak ada di kernel ini)
+  [ -f /sys/devices/system/cpu/cpufreq/schedutil/up_rate_limit_us ] && echo 500 > /sys/devices/system/cpu/cpufreq/schedutil/up_rate_limit_us 2>/dev/null
+  [ -f /sys/devices/system/cpu/cpufreq/schedutil/down_rate_limit_us ] && echo 20000 > /sys/devices/system/cpu/cpufreq/schedutil/down_rate_limit_us 2>/dev/null
 }
 
 # --- 6. Network Base Tuning (Zero Domino Effect - Native Wi-Fi HAL Intact) ---
@@ -143,49 +150,20 @@ apply_network_base_tuning() {
   settings put global wifi_scan_throttle_enabled 1 2>/dev/null
 }
 
-# --- 7. UI Responsiveness & GameSpace Config ---
+# --- 7. UI Responsiveness (animation scale) ---
 apply_ui_tuning() {
   settings put global window_animation_scale 0.5 2>/dev/null
   settings put global transition_animation_scale 0.5 2>/dev/null
   settings put global animator_duration_scale 0.5 2>/dev/null
 
-  local cur_games
-  cur_games="$(settings get system gamespace_game_list 2>/dev/null)"
-  case "$cur_games" in
-    *com.roblox.client*) ;;
-    *) settings put system gamespace_game_list "${cur_games};com.roblox.client=2" 2>/dev/null ;;
-  esac
 }
 
-# --- 8. Safe Google Pixel 9 Pro XL Identity Assertion ---
-apply_pixel_identity() {
-  local RP="resetprop"
-  [ -x /data/adb/magisk/magisk ] && RP="/data/adb/magisk/magisk resetprop"
+# (v3.3) Spoof identitas Pixel 9 Pro XL DIHAPUS dari sini.
+# Dulu di sini: apply_pixel_identity() — definisinya dikomen di v3.2 tapi bodi +
+# '}' yatim tertinggal, syntax error tiap boot (D1). Spoof identitas kini
+# sepenuhnya dipegang PlayIntegrityFix "Sahal Integrity Pro" (satu sumber spoof).
 
-  $RP -n ro.boot.verifiedbootstate "green"
-  $RP -n ro.boot.flash.locked "1"
-  $RP -n ro.boot.veritymode "enforcing"
-  $RP -n ro.boot.warranty_bit "0"
-  $RP -n ro.warranty_bit "0"
-  $RP -n ro.debuggable "0"
-  $RP -n ro.secure "1"
-  $RP -n ro.build.type "user"
-  $RP -n ro.build.tags "release-keys"
-
-  $RP -n ro.product.brand "google"
-  $RP -n ro.product.manufacturer "Google"
-  $RP -n ro.product.model "Pixel 9 Pro XL"
-  $RP -n ro.product.marketname "Pixel 9 Pro XL"
-
-  for part in system product odm system_ext bootimage; do
-    $RP -n ro.product.${part}.brand "google"
-    $RP -n ro.product.${part}.manufacturer "Google"
-    $RP -n ro.product.${part}.model "Pixel 9 Pro XL"
-  done
-  log_msg "Pixel 9 Pro XL identity asserted (Modem preserved on blossom)."
-}
-
-# --- 9. Dynamic Mode Control: Game Boost vs Balanced Mode ---
+# --- 8. Dynamic Mode Control: Game Boost vs Balanced Mode ---
 # Note: Wi-Fi driver power save and setCAM register toggles are intentionally excluded
 # from dynamic loops to eliminate MediaTek Wi-Fi firmware desync / lockups.
 apply_game_mode() {
@@ -217,7 +195,7 @@ apply_balanced_mode() {
   [ -f "$fts_glove" ] && echo 0 > "$fts_glove" 2>/dev/null
 }
 
-# --- 10. DevBox & Chroot VIP Citizen Protection ---
+# --- 9. DevBox & Chroot VIP Citizen Protection ---
 # Prevents Android LMKD from killing DevBox, compilation jobs, and chroot daemons
 protect_devbox_and_chroot() {
   for dev_pid in $(pgrep -f "m.arbdev.devbox|agy|sshd|dropbear" 2>/dev/null); do
@@ -227,7 +205,7 @@ protect_devbox_and_chroot() {
   done
 }
 
-# --- 11. Foreground Game Detector (/dev/cpuset/top-app/cgroup.procs) ---
+# --- 10. Foreground Game Detector (/dev/cpuset/top-app/cgroup.procs) ---
 GAME_REGEX="com\.roblox\.client|com\.mobile\.legends|com\.mobilelegends|com\.olzhas\.carparking|com\.maleo\.bussimulatorid|com\.hoyoverse|com\.miHoYo|com\.fingersoft\.hillclimb|com\.kiloo\.subwaysurf|com\.HeavyMental|com\.dts\.freefire|com\.tencent\.ig|com\.pubg|com\.mojang\.minecraftpe|com\.garena\.game|com\.activision\.callofduty|com\.riotgames|com\.kitkagames|com\.supercell|com\.levelinfinite|com\.axlebolt|com\.robtopx|com\.konami\.pes|com\.ea\.gp\.fifa|com\.neptune\.domino"
 
 detect_foreground_game() {
@@ -239,15 +217,15 @@ detect_foreground_game() {
   [ -z "$p_list" ] && return 1
 
   local matched
-  matched="$(grep -a -m 1 -E -o "$GAME_REGEX" $p_list 2>/dev/null | head -n 1)"
+  matched="$(grep -a -m 1 -h -E -o "$GAME_REGEX" $p_list 2>/dev/null | head -n 1)"
   if [ -n "$matched" ]; then
     echo "$matched"
     return 0
   fi
 
-  if [ -f "$GAMELIST" ]; then
+  if [ -s "$CLEAN_GAMELIST" ]; then
     local custom_match
-    custom_match="$(grep -a -m 1 -f "$GAMELIST" $p_list 2>/dev/null | head -n 1)"
+    custom_match="$(grep -a -m 1 -h -f "$CLEAN_GAMELIST" $p_list 2>/dev/null | head -n 1)"
     if [ -n "$custom_match" ]; then
       echo "$custom_match"
       return 0
@@ -257,7 +235,7 @@ detect_foreground_game() {
   return 1
 }
 
-# --- 12. Forensic AppZygote Zombie Purger & Maintenance Cycle ---
+# --- 11. Forensic AppZygote Zombie Purger & Maintenance Cycle ---
 run_maintenance_cycle() {
   local purged_count=0
   local zram_wb_msg="skipped"
@@ -337,6 +315,7 @@ run_maintenance_cycle() {
   local mem_avail
   mem_avail="$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo 2>/dev/null)"
   if [ -n "$mem_avail" ] && [ "$mem_avail" -lt 614400 ]; then
+    sync
     echo 1 > /proc/sys/vm/drop_caches 2>/dev/null
     cache_msg="dropped (MemAvail=${mem_avail}kB < 600MB)"
   fi
@@ -345,13 +324,12 @@ run_maintenance_cycle() {
   log_msg "Maintenance ok: purged=${purged_count} zombies | zram_wb=${zram_wb_msg} | cache=${cache_msg}"
 }
 
-# --- 13. Startup Initialization ---
+# --- 12. Startup Initialization ---
 apply_vm_and_cgroup_tuning
 apply_storage_tuning
 apply_cpu_and_bus_tuning
 apply_network_base_tuning
 apply_ui_tuning
-apply_pixel_identity
 protect_devbox_and_chroot
 
 # Initialize ZRAM Writeback Quota Token (256MB / 65536 pages)
@@ -360,13 +338,16 @@ if [ -f /sys/block/zram0/writeback_limit_enable ] && [ -f /sys/block/zram0/write
   echo 65536 > /sys/block/zram0/writeback_limit 2>/dev/null
 fi
 
+# Bersihkan game_list.txt sekali (buang baris komen/kosong) untuk grep -f (D8)
+grep -v '^[[:space:]]*#' "$GAMELIST" 2>/dev/null | grep -v '^[[:space:]]*$' > "$CLEAN_GAMELIST" 2>/dev/null
+
 # Initial State: Balanced Mode (Cool & Battery-friendly)
 CURRENT_MODE="balanced"
 apply_balanced_mode
 run_maintenance_cycle
-log_msg "v3.2 Dynamic Engine ready. Monitoring foreground games every 3s..."
+log_msg "v3.3 Dynamic Engine ready. Monitoring foreground games every 3s..."
 
-# --- 14. Dynamic Foreground Game Listener & Maintenance Watchdog ---
+# --- 13. Dynamic Foreground Game Listener & Maintenance Watchdog ---
 TICK_COUNT=0
 MAINTENANCE_TICKS=300 # 300 * 3s = 900s (~15 mins)
 

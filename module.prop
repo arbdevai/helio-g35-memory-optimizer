@@ -1,7 +1,7 @@
 id=helio_g35_optimizer
 name=Helio G35 Dynamic Optimizer (blossom)
-version=v3.2-dynamic (Solusi A+)
-versionCode=320
+version=v3.3-dynamic (Solusi A+)
+versionCode=330
 author=Antigravity
-description=Dynamic Forensic Optimizer untuk Redmi 9C (blossom / MT6765G) RisingOS A14. v3.2: Fix ZRAM token auto-refill, Wi-Fi stability lock (anti-disconnect), DevBox VIP LMKD shield, & MTK PPM unthrottle.
+description=Dynamic Forensic Optimizer untuk Redmi 9C (blossom / MT6765G) LineageOS 21. v3.3: Hapus spoof identitas (PIF saja), fix daemon mati tiap boot (syntax error), swappiness 160->100 (kernel 4.19), network tuning di Action, & GameSpace cleanup.
 updateJson=https://raw.githubusercontent.com/arbdevai/helio-g35-memory-optimizer/main/update.json

@@ -1,5 +1,15 @@
 # Changelog Helio G35 Optimizer
 
+## v3.3-dynamic (LineageOS Cleanup Edition)
+- **Fix Daemon Mati Tiap Boot (D1)**: Hapus total blok identitas Pixel 9 Pro XL yang cacat (definisi fungsi dikomen, bodi + `}` yatim → syntax error tiap boot). Spoof identitas kini sepenuhnya dipegang PlayIntegrityFix "Sahal Integrity Pro" (satu sumber spoof, tanpa bentrok) + mitigasi 3 prop (veritymode, warranty_bit) di script PIF.
+- **Swappiness 160 → 100 (D2)**: Kernel 4.19 mentok 100 — nilai 160 tidak pernah diterapkan sejak awal. Tambah verifikasi baca-balik.
+- **Schedutil Path Global (D4)**: Tunables schedutil pindah ke `/sys/devices/system/cpu/cpufreq/schedutil/` (path per-policy tidak ada).
+- **Hapus GameSpace (D6)**: LineageOS tidak punya GameSpace; bloknya dihapus + sampah setting dibersihkan.
+- **Network Tuning di Action (D5)**: Langkah network (cubic, keepalive, TTL 64) ditambahkan ke action.sh agar manual = otomatis.
+- **Log Deteksi Game (D7/D8)**: grep tambah `-h`; game_list.txt difilter (komen/kosong) sekali saat startup.
+- **Action.sh Jujur (D9/D10)**: Status daemon diverifikasi (tunggu 8 dtk + cek log baru) sebelum cetak RESTARTED; pesan OTA tidak lagi klaim terhubung bila curl gagal; hapus flag `-k`.
+- **Lainnya (D11/D12)**: `sync` sebelum drop_caches; timeout ~6 menit pada loop boot_completed.
+
 ## v3.2-dynamic (Solusi A+ - Field Hardened Edition)
 - **Fix ZRAM Writeback Token Auto-Refill**: Mengatasi bug habisnya kuota `writeback_limit` ZRAM (kembali ke 0 setelah 2 hari) yang menyebabkan writeback macet diam-diam. Kini kuota di-refill otomatis setiap siklus maintenance.
 - **Wi-Fi Stability Lock (Zero Domino Effect)**: Menghapus saklar intervensi `setCAM` dan `iw power_save` agresif di runtime loop yang memicu desync firmware MediaTek Wi-Fi. Wi-Fi HAL kini dikelola native oleh Android 14 tanpa risiko disconnect/bengong.

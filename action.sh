@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # ==============================================================================
-# Helio G35 Memory & Multitask Optimizer v3.2 - Manual Action Trigger (Dynamic)
-# Target Device: Xiaomi Redmi 9C (blossom / angelica) | RisingOS Android 14
+# Helio G35 Memory & Multitask Optimizer v3.3 - Manual Action Trigger (Dynamic)
+# Target Device: Xiaomi Redmi 9C (blossom / angelica) | LineageOS 21 (Android 14)
 # ==============================================================================
 
 export PATH="/product/bin:/apex/com.android.runtime/bin:/apex/com.android.art/bin:/system_ext/bin:/system/bin:/system/xbin:/odm/bin:/vendor/bin:/vendor/xbin:$PATH"
@@ -13,21 +13,22 @@ case "$MODDIR" in
 esac
 
 echo "================================================="
-echo " Helio G35 Optimizer v3.2 (Dynamic Edition)"
-echo " Target: Redmi 9C (blossom) | RisingOS A14"
+echo " Helio G35 Optimizer v3.3 (Dynamic Edition)"
+echo " Target: Redmi 9C (blossom) | LineageOS 21"
 echo "================================================="
 
-echo "[1/8] VM & Cgroup Tuning..."
-[ -f /proc/sys/vm/swappiness ] && echo 160 > /proc/sys/vm/swappiness 2>/dev/null
+echo "[1/9] VM & Cgroup Tuning..."
+[ -f /proc/sys/vm/swappiness ] && echo 100 > /proc/sys/vm/swappiness 2>/dev/null
 [ -f /proc/sys/vm/vfs_cache_pressure ] && echo 100 > /proc/sys/vm/vfs_cache_pressure 2>/dev/null
 [ -f /proc/sys/vm/watermark_scale_factor ] && echo 20 > /proc/sys/vm/watermark_scale_factor 2>/dev/null
 [ -f /proc/sys/vm/dirty_background_ratio ] && echo 5 > /proc/sys/vm/dirty_background_ratio 2>/dev/null
 [ -f /proc/sys/vm/dirty_ratio ] && echo 15 > /proc/sys/vm/dirty_ratio 2>/dev/null
-[ -f /dev/memcg/apps/memory.swappiness ] && echo 160 > /dev/memcg/apps/memory.swappiness 2>/dev/null
+[ -f /dev/memcg/apps/memory.swappiness ] && echo 100 > /dev/memcg/apps/memory.swappiness 2>/dev/null
 [ -f /dev/memcg/system/memory.swappiness ] && echo 100 > /dev/memcg/system/memory.swappiness 2>/dev/null
-echo "      -> apps_swappiness=160 | system_swappiness=100 | vfs_pressure=100"
+echo "      -> apps_swappiness=100 | system_swappiness=100 | vfs_pressure=100"
+echo "      -> verifikasi: swappiness=$(cat /proc/sys/vm/swappiness 2>/dev/null)"
 
-echo "[2/8] eMMC 5.1 Storage & MediaTek PPM Policy..."
+echo "[2/9] eMMC 5.1 Storage & MediaTek PPM Policy..."
 if [ -d /sys/block/mmcblk0/queue ]; then
   echo 512 > /sys/block/mmcblk0/queue/read_ahead_kb 2>/dev/null
   echo 2 > /sys/block/mmcblk0/queue/rq_affinity 2>/dev/null
@@ -48,7 +49,19 @@ if [ -f "$ppm_path" ]; then
   echo "      -> MTK PPM: FORCE_LIMIT=0 | PWR_THRO=0 | THERMAL=1 (Unthrottled)"
 fi
 
-echo "[3/8] DevBox & Chroot VIP Citizen Shield..."
+echo "[3/9] Network Base Tuning..."
+[ -f /proc/sys/net/ipv4/tcp_congestion_control ] && echo cubic > /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null
+[ -f /proc/sys/net/ipv4/tcp_keepalive_time ] && echo 300 > /proc/sys/net/ipv4/tcp_keepalive_time 2>/dev/null
+[ -f /proc/sys/net/ipv4/tcp_keepalive_intvl ] && echo 15 > /proc/sys/net/ipv4/tcp_keepalive_intvl 2>/dev/null
+[ -f /proc/sys/net/ipv4/tcp_keepalive_probes ] && echo 4 > /proc/sys/net/ipv4/tcp_keepalive_probes 2>/dev/null
+[ -f /proc/sys/net/ipv4/tcp_fin_timeout ] && echo 20 > /proc/sys/net/ipv4/tcp_fin_timeout 2>/dev/null
+[ -f /proc/sys/net/core/somaxconn ] && echo 1024 > /proc/sys/net/core/somaxconn 2>/dev/null
+[ -f /proc/sys/net/core/netdev_max_backlog ] && echo 2500 > /proc/sys/net/core/netdev_max_backlog 2>/dev/null
+iptables -t mangle -C POSTROUTING -j TTL --ttl-set 64 2>/dev/null || iptables -t mangle -A POSTROUTING -j TTL --ttl-set 64 2>/dev/null
+settings put global wifi_scan_throttle_enabled 1 2>/dev/null
+echo "      -> congestion=$(cat /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null) | keepalive=$(cat /proc/sys/net/ipv4/tcp_keepalive_time 2>/dev/null)s | TTL 64"
+
+echo "[4/9] DevBox & Chroot VIP Citizen Shield..."
 dev_shield_count=0
 for dev_pid in $(pgrep -f "m.arbdev.devbox|agy|sshd|dropbear" 2>/dev/null); do
   [ -d "/proc/$dev_pid" ] || continue
@@ -57,7 +70,7 @@ for dev_pid in $(pgrep -f "m.arbdev.devbox|agy|sshd|dropbear" 2>/dev/null); do
 done
 echo "      -> $dev_shield_count proses DevBox/Chroot terlindungi dari LMKD (oom_adj=-900)."
 
-echo "[4/8] Memeriksa Status Dynamic Mode (Game vs Balanced)..."
+echo "[5/9] Memeriksa Status Dynamic Mode (Game vs Balanced)..."
 gx_mode="$(cat /sys/module/ged/parameters/gx_game_mode 2>/dev/null || echo 0)"
 gpu_boost="$(cat /sys/module/ged/parameters/boost_gpu_enable 2>/dev/null || echo 0)"
 
@@ -70,7 +83,7 @@ else
 fi
 echo "         Wi-Fi: Native HAL Managed (Anti-Disconnect Locked)"
 
-echo "[5/8] Memindai bangkai proses AppZygote..."
+echo "[6/9] Memindai bangkai proses AppZygote..."
 purged_count=0
 ps_snapshot="$(ps -A -o pid=,ppid=,uid=,args= 2>/dev/null)"
 
@@ -114,7 +127,7 @@ for zpid in $(pgrep -f "_zygote" 2>/dev/null); do
 done
 echo "      -> Selesai! Membasmi $purged_count bangkai AppZygote."
 
-echo "[6/8] ZRAM Writeback Token Refill & Compaction..."
+echo "[7/9] ZRAM Writeback Token Refill & Compaction..."
 # Refill writeback quota token
 if [ -f /sys/block/zram0/writeback_limit_enable ] && [ -f /sys/block/zram0/writeback_limit ]; then
   echo 1 > /sys/block/zram0/writeback_limit_enable 2>/dev/null
@@ -148,14 +161,21 @@ fi
 # Trim /data filesystem blocks asynchronously
 fstrim -v /data 2>/dev/null &
 
-echo "[7/8] Daemon & Battery Telemetry..."
+echo "[8/9] Daemon & Battery Telemetry..."
 PID="$(cat /data/local/tmp/helio_g35_optimizer.pid 2>/dev/null)"
-if [ -n "$PID" ] && [ -d "/proc/$PID" ]; then
+if [ -n "$PID" ] && [ -d "/proc/$PID" ] && kill -0 "$PID" 2>/dev/null; then
   echo "      -> Daemon Status : ACTIVE (PID $PID)"
 else
+  _log_before="$(wc -l < "$MODDIR/optimizer.log" 2>/dev/null || echo 0)"
   /system/bin/sh "$MODDIR/service.sh"
+  sleep 8
   PID="$(cat /data/local/tmp/helio_g35_optimizer.pid 2>/dev/null)"
-  echo "      -> Daemon Status : RESTARTED (PID $PID)"
+  if [ -n "$PID" ] && [ -d "/proc/$PID" ] && kill -0 "$PID" 2>/dev/null && tail -n "+$((_log_before + 1))" "$MODDIR/optimizer.log" 2>/dev/null | grep -q "Dynamic Engine ready"; then
+    echo "      -> Daemon Status : RESTARTED (PID $PID)"
+  else
+    echo "      -> Daemon Status : GAGAL RESTART (PID $PID) — log terakhir:"
+    tail -n 2 "$MODDIR/optimizer.log" 2>/dev/null | sed 's/^/         /'
+  fi
 fi
 
 b_temp="$(cat /sys/class/power_supply/battery/temp 2>/dev/null || echo 0)"
@@ -164,9 +184,9 @@ b_curr="$(cat /sys/class/power_supply/battery/current_now 2>/dev/null || echo 0)
 echo "      -> Suhu Baterai  : ${b_temp_c}°C (raw: $b_temp)"
 echo "      -> Arus Baterai  : ${b_curr} uA"
 
-echo "[8/8] Memeriksa Pembaruan OTA Modul..."
+echo "[9/9] Memeriksa Pembaruan OTA Modul..."
 cur_code="$(grep "^versionCode=" "$MODDIR/module.prop" | cut -d= -f2 2>/dev/null)"
-remote_json="$(curl -s -k --connect-timeout 4 "https://raw.githubusercontent.com/arbdevai/helio-g35-memory-optimizer/main/update.json" 2>/dev/null)"
+remote_json="$(curl -s --connect-timeout 4 "https://raw.githubusercontent.com/arbdevai/helio-g35-memory-optimizer/main/update.json" 2>/dev/null)"
 remote_code="$(echo "$remote_json" | grep -o '"versionCode":[ ]*[0-9]*' | grep -o '[0-9]*' 2>/dev/null)"
 
 if [ -n "$remote_code" ]; then
@@ -177,7 +197,7 @@ if [ -n "$remote_code" ]; then
     echo "      -> Modul up-to-date (v$cur_code). Server OTA aktif."
   fi
 else
-  echo "      -> Server OTA terhubung (update.json terdaftar di GitHub)."
+  echo "      -> OTA tidak dapat dijangkau (cek internet)."
 fi
 
 echo "-------------------------------------------------"
