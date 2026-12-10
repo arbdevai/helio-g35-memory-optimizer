@@ -3,10 +3,8 @@ import zipfile
 
 module_dir = "/home/coder/projects/helio-g35-memory-optimizer"
 out_zips = [
-    os.path.join(module_dir, "HelioG35-Optimizer-v3.2-dynamic.zip"),
-    "/mnt/sdcard/HelioG35-Optimizer-v3.2-dynamic.zip",
-    os.path.join(module_dir, "HelioG35-Optimizer-v3.1-dynamic.zip"),
-    "/mnt/sdcard/HelioG35-Optimizer-v3.1-dynamic.zip",
+    os.path.join(module_dir, "HelioG35-Optimizer-v3.5.1-dynamic.zip"),
+    "/mnt/sdcard/HelioG35-Optimizer-v3.5.1-dynamic.zip",
 ]
 
 files_to_pack = [
@@ -17,6 +15,7 @@ files_to_pack = [
     "game_list.txt",
     "update.json",
     "changelog.md",
+    "webroot/index.html",
 ]
 
 def build_zip(zip_path):

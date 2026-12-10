@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # ==============================================================================
-# Helio G35 Memory & Multitask Optimizer - Production Engine v3.3 (Dynamic)
+# Helio G35 Memory & Multitask Optimizer - Production Engine v3.5.1 (Dynamic)
 # Target Device: Xiaomi Redmi 9C (blossom / angelica) | LineageOS 21 (Android 14)
 # Target SoC: MediaTek Helio G35 (MT6765G) | 8x Cortex-A53 | 4GB LPDDR4x
 # Architecture: Solusi A+ - Forensic Field-Hardened Dynamic Engine
@@ -130,9 +130,69 @@ apply_cpu_and_bus_tuning() {
     echo "4 1" > "$ppm_path" 2>/dev/null # THERMAL on
   fi
 
-  # Governor schedutil rate limit (path GLOBAL; schedutil/ per-policy tidak ada di kernel ini)
-  [ -f /sys/devices/system/cpu/cpufreq/schedutil/up_rate_limit_us ] && echo 500 > /sys/devices/system/cpu/cpufreq/schedutil/up_rate_limit_us 2>/dev/null
-  [ -f /sys/devices/system/cpu/cpufreq/schedutil/down_rate_limit_us ] && echo 20000 > /sys/devices/system/cpu/cpufreq/schedutil/down_rate_limit_us 2>/dev/null
+  # Governor schedutil rate limits are owned by apply_cpu_profile() (per-mode),
+  # NOT set here — otherwise the 15-min maintenance would reset them and
+  # break the Balanced cap. (path GLOBAL; schedutil/ per-policy tidak ada di kernel ini)
+}
+
+# --- 5b. CPU Power Profile: Balanced (sustain) vs Game (full speed) ---
+# Balanced caps peak frequency so background/social apps can't drain the battery
+# at full speed; Game restores the full hardware max. Rate limits: Balanced ramps
+# up slower (2000us) and down faster (5000us) so the CPU spends less time high;
+# Game uses eager limits (500/20000us). Re-asserted every 15 min by maintenance
+# so the cap survives any reset (sustain). Values measured on this phone (G35):
+#   policy0 (CPU 0-3, big, hw max 2301000): Balanced cap 1750000
+#   policy4 (CPU 4-7, little, hw max 1800000): Balanced cap 1402000
+# v3.5: the cap goes through MediaTek PPM HARD_USER_LIMIT, NOT scaling_max_freq
+# alone. Proven on-device (2026-12-10): writing scaling_max_freq is silently
+# ignored (policy0: value never changes) or reverted within ~5s (policy4),
+# because PPM re-asserts the hardware max. PPM is the authority on this SoC.
+# PPM interface: /proc/ppm/policy/hard_userlimit_max_cpu_freq, format
+# "<cluster> <freq_KHz>" (cluster 0 = policy0/2.30GHz, cluster 1 = policy4/
+# 1.80GHz); -1 = no limit. The kernel converts KHz to the OPP index itself
+# (1750000 -> idx 8, 1402000 -> idx 4; both are exact OPPs, idx 0 = highest
+# freq, idx 15 = lowest). HARD_USER_LIMIT is used (not USER_LIMIT) because
+# the Android framework can overwrite USER_LIMIT, while HARD_USER_LIMIT is
+# untouched by the framework. Verified on-device: Balanced via PPM ->
+# scaling_max_freq becomes 1750000/1402000 and cur_freq pins exactly at the
+# cap under full load; Game (-1) restores 2301000/1800000.
+CPUFREQ_BASE="/sys/devices/system/cpu/cpufreq"
+PPM_HARD_USERLIMIT="/proc/ppm/policy/hard_userlimit_max_cpu_freq"
+BALANCED_MAX_P0=1750000
+BALANCED_MAX_P4=1402000
+GAME_MAX_P0=2301000
+GAME_MAX_P4=1800000
+
+apply_cpu_profile() {
+  local mode="$1" # balanced | game
+  local max_p0 max_p4 up_rate down_rate ppm_p0 ppm_p4 actual_p0 actual_p4
+  if [ "$mode" = "game" ]; then
+    max_p0=$GAME_MAX_P0; max_p4=$GAME_MAX_P4; up_rate=500; down_rate=20000
+    ppm_p0=-1; ppm_p4=-1
+  else
+    max_p0=$BALANCED_MAX_P0; max_p4=$BALANCED_MAX_P4; up_rate=2000; down_rate=5000
+    ppm_p0=$BALANCED_MAX_P0; ppm_p4=$BALANCED_MAX_P4
+  fi
+  # PPM HARD_USER_LIMIT (authoritative cap on this MediaTek platform).
+  if [ -f "$PPM_HARD_USERLIMIT" ]; then
+    echo "0 $ppm_p0" > "$PPM_HARD_USERLIMIT" 2>/dev/null
+    echo "1 $ppm_p4" > "$PPM_HARD_USERLIMIT" 2>/dev/null
+  else
+    log_msg "[CPU] WARNING: PPM hard_userlimit missing ($PPM_HARD_USERLIMIT); cap via scaling_max_freq only (may not stick)"
+  fi
+  # Best-effort fallback: scaling_max_freq (PPM also drives this node, so the
+  # two agree when PPM is present; kept for kernels without PPM).
+  [ -f "$CPUFREQ_BASE/policy0/scaling_max_freq" ] && echo "$max_p0" > "$CPUFREQ_BASE/policy0/scaling_max_freq" 2>/dev/null
+  [ -f "$CPUFREQ_BASE/policy4/scaling_max_freq" ] && echo "$max_p4" > "$CPUFREQ_BASE/policy4/scaling_max_freq" 2>/dev/null
+  [ -f "$CPUFREQ_BASE/schedutil/up_rate_limit_us" ] && echo "$up_rate" > "$CPUFREQ_BASE/schedutil/up_rate_limit_us" 2>/dev/null
+  [ -f "$CPUFREQ_BASE/schedutil/down_rate_limit_us" ] && echo "$down_rate" > "$CPUFREQ_BASE/schedutil/down_rate_limit_us" 2>/dev/null
+  # Read-back verification: the effective cap is scaling_max_freq (PPM drives
+  # it). Log a warning if it did not take -- never fail silently like v3.4.
+  actual_p0="$(cat "$CPUFREQ_BASE/policy0/scaling_max_freq" 2>/dev/null)"
+  actual_p4="$(cat "$CPUFREQ_BASE/policy4/scaling_max_freq" 2>/dev/null)"
+  if [ "$actual_p0" != "$max_p0" ] || [ "$actual_p4" != "$max_p4" ]; then
+    log_msg "[CPU] WARNING: CPU cap did not stick (p0 max=$actual_p0 want $max_p0, p4 max=$actual_p4 want $max_p4)"
+  fi
 }
 
 # --- 6. Network Base Tuning (Zero Domino Effect - Native Wi-Fi HAL Intact) ---
@@ -168,7 +228,8 @@ apply_ui_tuning() {
 # from dynamic loops to eliminate MediaTek Wi-Fi firmware desync / lockups.
 apply_game_mode() {
   local game_pkg="$1"
-  log_msg "[DYNAMIC] Game detected ($game_pkg) -> ACTIVATING Game Boost (GPU high, Glove touch on)"
+  log_msg "[DYNAMIC] Game detected ($game_pkg) -> ACTIVATING Game Boost (GPU high, CPU full speed, Glove touch on)"
+  apply_cpu_profile game
 
   if [ -d /sys/module/ged/parameters ]; then
     echo 1 > /sys/module/ged/parameters/boost_gpu_enable 2>/dev/null
@@ -182,7 +243,8 @@ apply_game_mode() {
 }
 
 apply_balanced_mode() {
-  log_msg "[DYNAMIC] Normal/Idle state -> RESTORING Balanced Mode (GPU idle/smart, Glove touch normal)"
+  log_msg "[DYNAMIC] Normal/Idle state -> RESTORING Balanced Mode (GPU idle, CPU capped 1.75/1.40GHz, Glove touch normal)"
+  apply_cpu_profile balanced
 
   if [ -d /sys/module/ged/parameters ]; then
     echo 0 > /sys/module/ged/parameters/boost_gpu_enable 2>/dev/null
@@ -345,7 +407,7 @@ grep -v '^[[:space:]]*#' "$GAMELIST" 2>/dev/null | grep -v '^[[:space:]]*$' > "$
 CURRENT_MODE="balanced"
 apply_balanced_mode
 run_maintenance_cycle
-log_msg "v3.3 Dynamic Engine ready. Monitoring foreground games every 3s..."
+log_msg "v3.5.1 Dynamic Engine ready. Monitoring foreground games every 3s..."
 
 # --- 13. Dynamic Foreground Game Listener & Maintenance Watchdog ---
 TICK_COUNT=0
@@ -361,6 +423,7 @@ while true; do
     apply_vm_and_cgroup_tuning
     apply_storage_tuning
     apply_cpu_and_bus_tuning
+    apply_cpu_profile "${CURRENT_MODE:-balanced}"
     apply_network_base_tuning
     # If currently gaming, skip heavy I/O maintenance to avoid frame drops
     if [ "$CURRENT_MODE" != "game" ]; then

@@ -1,7 +1,7 @@
 id=helio_g35_optimizer
 name=Helio G35 Dynamic Optimizer (blossom)
-version=v3.3-dynamic (Solusi A+)
-versionCode=330
+version=v3.5.1-dynamic (WebUI Edition)
+versionCode=351
 author=Antigravity
-description=Dynamic Forensic Optimizer untuk Redmi 9C (blossom / MT6765G) LineageOS 21. v3.3: Hapus spoof identitas (PIF saja), fix daemon mati tiap boot (syntax error), swappiness 160->100 (kernel 4.19), network tuning di Action, & GameSpace cleanup.
+description=Dynamic Forensic Optimizer untuk Redmi 9C (blossom / MT6765G) LineageOS 21. v3.5.1: CPU cap Balanced via PPM + WebUI app-picker diperbaiki (daftar aplikasi via awk) — tambah/hapus game dari HP + status daemon; swappiness 100, network tuning di Action, GameSpace cleanup.
 updateJson=https://raw.githubusercontent.com/arbdevai/helio-g35-memory-optimizer/main/update.json
